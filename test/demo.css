@@ -1,0 +1,4 @@
+/* demo.css — cambio visible para confirmar que el CSS se aplicó */
+body { background: #eef6ff; }
+h1   { color: #1450c8; }
+#box { border: 3px solid #1450c8; }

@@ -1,128 +1,142 @@
 /**
- * Import.js v1.0.1
- * Pequeña librería para "importar" scripts y estilos de forma sincrona, asincrona ó diferido (default)
- * (c) 2021 Emanuel Rojas Vásquez
- * MIT License
- * [Compatibility IE11+]
+ * Import.js — pequeño cargador de scripts y hojas de estilo.
+ * Modos: 'sync' (XHR síncrono), 'async' (XHR asíncrono) o 'defer' (por defecto).
+ * Compatible con IE11+.
  * https://github.com/erovas/Import.js
  */
-(function(window, document){
+(function (window, document) {
+    'use strict';
 
-    if(window.Import)
-        return console.error('Import.js has already been defined');
-
-    let HEAD = document.head;
-    let FN = function(){};
-    let LOAD = 'load';
-    let ERROR = 'error';
-    let SYNC = 'sync';
-    let ASYNC = 'async';
-    //let DEFER = 'defer';
-
-    //#region Funciones auxiliares descarga de fichero
-
-    function _aux_XHR_Sync(src, load, error){
-        let xhr = new XMLHttpRequest();
-        xhr.open('GET', src, false);
-        xhr.send();
-        let xhrStatus = xhr.status;
-        //respuesta satisfactoria (200 a 299) ó cache (304)
-        if((xhrStatus >= 200 && xhrStatus < 300) || xhrStatus == 304)
-            load(xhr.responseText);
-        else
-            error(src, xhrStatus, xhr.statusText);
+    if (window.Import) {
+        console.error('Import.js is already loaded.');
+        return;
     }
 
-    function _aux_XHR_Async(src, load, error){
-        let xhr = new XMLHttpRequest();
-        xhr.onloadend = function(){
-            let xhrStatus = xhr.status;
-            //respuesta satisfactoria (200 a 299) ó cache (304)
-            if((xhrStatus >= 200 && xhrStatus < 300) || xhrStatus == 304)
-                load(xhr.responseText);
-            else
-                error(src, xhrStatus, xhr.statusText);
-        }
-        xhr.open('GET', src, true);
-        xhr.send();
+    var HEAD = document.head || document.getElementsByTagName('head')[0];
+    function noop() {}
+
+    function isOk(status) {
+        return (status >= 200 && status < 300) || status === 304;
     }
 
-    function _aux_load(tag, isStyle, load){
-        return function(responseText){
-            if(isStyle){
-                //Generar estilos
-                let style_temp = document.createElement('style');
-                style_temp.innerHTML = responseText;
-                HEAD.appendChild(style_temp);
-                HEAD.appendChild(tag);
+    //#region Descarga
 
-                let rules = style_temp.sheet.cssRules
-                for (let i = 0; i < rules.length; i++)
-                    tag.sheet.insertRule(rules[i].cssText, i);
-                
-                HEAD.removeChild(style_temp);
-                load(tag);
-            }
-            else {
-                tag.innerHTML = responseText;
-                //Cargar el script al DOM
-                HEAD.appendChild(tag);
-                //remover el <tag> del DOM
-                HEAD.removeChild(tag);
-                load(tag);
-            }
-        }
+    function fetchSync(url, onLoad, onError) {
+        var xhr = new XMLHttpRequest();
+        xhr.open('GET', url, false); // Modo 'sync'
+        xhr.send();
+        if (isOk(xhr.status)) 
+            onLoad(xhr.responseText);
+        else 
+            onError(url, xhr.status, xhr.statusText);
+    }
+
+    function fetchAsync(url, onLoad, onError) {
+        var xhr = new XMLHttpRequest();
+        xhr.onreadystatechange = function () {
+            if (xhr.readyState !== 4) 
+                return;
+            if (isOk(xhr.status)) 
+                onLoad(xhr.responseText);
+            else 
+                onError(url, xhr.status, xhr.statusText);
+        };
+        xhr.onerror = function () { onError(url, -1, 'network error'); };
+        xhr.open('GET', url, true);
+        xhr.send();
     }
 
     //#endregion
 
-    function _aux_GET(tag, src, options){
-        let isStyle = tag.tagName == 'STYLE'? true : false;
-        let opts = options || {};
-        let mode = opts.mode;
-        let load = opts[LOAD]? opts[LOAD] : FN;
-        let error = opts[ERROR]? opts[ERROR] : FN;
+    //#region Inyección
 
-        if(mode == SYNC)
-            _aux_XHR_Sync(src, _aux_load(tag, isStyle, load), error);
+    function applyScript(source, onLoad) {
+        var script = document.createElement('script');
+        script.text = source;
+        HEAD.appendChild(script);
+        HEAD.removeChild(script);
+        onLoad(script);
+    }
 
-        else if(mode == ASYNC)
-            _aux_XHR_Async(src, _aux_load(tag, isStyle, load), error);
+    function applyStyle(css, onLoad) {
+        var style = document.createElement('style');
+        style.type = 'text/css';
+        style.appendChild(document.createTextNode(css));
+        HEAD.appendChild(style);
+        onLoad(style);
+    }
 
-        else{ //DEFER
-            if(isStyle){
-                tag = document.createElement('link');
-                tag.href = src;
-                tag.rel = 'stylesheet';
+    //#endregion
+
+    //#region Orquestador
+
+    function loadResource(kind, url, options) {
+        options = options || {};
+        var mode = options.mode || 'defer';
+        var onLoad = options.load || noop;
+        var onError = options.error || noop;
+        var isStyle = kind === 'style';
+
+        // Modo 'defer': delegamos la carga al navegador.
+        if (mode !== 'sync' && mode !== 'async') {
+            var el;
+            if (isStyle) {
+                el = document.createElement('link');
+                el.rel = 'stylesheet';
+                el.href = url;
+            } else {
+                el = document.createElement('script');
+                el.src = url;
+                el.async = false; // preserva orden de ejecución
+                el.defer = true;
             }
-            else {
-                tag.async = false;
-                tag.defer = true;
-                tag.src = src;
-            }
-            tag.onload = function(){
-                if(!isStyle)  //es un SCRIPT
-                    HEAD.removeChild(tag);
-                load(tag);
+            el.onload = function () {
+                if (!isStyle) HEAD.removeChild(el);
+                onLoad(el);
             };
-            tag.onerror = function(e){
-                HEAD.removeChild(tag);
-                error(src, -1, 'unknow');
-            }
-
-            //Se agrega el <tag> al DOM para cargarlo
-            HEAD.appendChild(tag);
+            el.onerror = function () { onError(url, -1, 'network error'); };
+            HEAD.appendChild(el);
+            return;
         }
+
+        // Modos 'sync' / 'async': descargamos e inyectamos el contenido.
+        var apply = isStyle ? applyStyle : applyScript;
+        if (mode === 'sync') 
+            fetchSync(url, function (src) { apply(src, onLoad); }, onError);
+        else 
+            fetchAsync(url, function (src) { apply(src, onLoad); }, onError);
     }
 
-    //Revelacion
-    window.Import = {
-        JS: function(src, options){
-            _aux_GET(document.createElement('script'), src + '.js' , options);
-        },
-        CSS: function(href, options){
-            _aux_GET(document.createElement('style'), href + '.css', options);
-        }
+    //#endregion
+
+    //#region API
+
+    /**
+     * Carga un archivo JavaScript.
+     * @param {string} src  URL sin extensión (.js se añade automáticamente)
+     * @param {object} [options]
+     * @param {'sync'|'async'|'defer'} [options.mode='defer']
+     * @param {function} [options.load]   Recibe el elemento <script>
+     * @param {function} [options.error]  (url, status, statusText)
+     */
+    function JS(src, options) {
+        loadResource('script', src + '.js', options);
     }
+
+    /**
+     * Carga un archivo CSS.
+     * @param {string} href  URL sin extensión (.css se añade automáticamente)
+     * @param {object} [options]
+     * @param {'sync'|'async'|'defer'} [options.mode='defer']
+     * @param {function} [options.load]   Recibe el elemento <style> o <link>
+     * @param {function} [options.error]  (url, status, statusText)
+     */
+    function CSS(href, options) {
+        loadResource('style', href + '.css', options);
+    }
+
+    window.Import = { JS: JS, CSS: CSS };
+
+    //#endregion
 
 })(window, document);

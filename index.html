@@ -1,15 +1,64 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="es">
 <head>
-    <meta charset="UTF-8">
-    <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Import.js</title>
+    <meta charset="utf-8">
+    <title>Import.js — Test</title>
+    <script src="Import.min.js"></script>
 
-    <script src="Import.js"></script>
-
+    <style>
+        body      { font-family: sans-serif; padding: 2rem; }
+        #box      { padding: 1rem; margin-top: 1rem; border: 2px dashed #ccc; }
+        button    { font-size: 1rem; padding: .5rem 1rem; margin: .25rem; }
+        pre       { background: #222; color: #0f0; padding: 1rem; white-space: pre-wrap; }
+    </style>
 </head>
 <body>
-    
+    <h1>Import.js — Test</h1>
+
+    <button onclick="testJS('sync')">JS · sync</button>
+    <button onclick="testJS('async')">JS · async</button>
+    <button onclick="testJS('defer')">JS · defer</button>
+    <br>
+    <button onclick="testCSS('sync')">CSS · sync</button>
+    <button onclick="testCSS('async')">CSS · async</button>
+    <button onclick="testCSS('defer')">CSS · defer</button>
+
+    <div id="box">El fondo y el borde cambiarán cuando cargue el CSS.</div>
+
+    <pre id="log">Esperando acciones…</pre>
+
+    <script>
+        var logEl = document.getElementById('log');
+
+        function log(msg) {
+            logEl.textContent += '\n' + msg;
+        }
+
+        function testJS(mode) {
+            log('— JS mode=' + mode + ' —');
+            Import.JS('test/demo', {
+            mode: mode,
+            load: function (script) {
+                log('OK  load   (' + mode + ')  __demoLoaded=' + window.__demoLoaded + '  tag=' + script.tagName);
+            },
+            error: function (url, status, txt) {
+                log('ERR (' + mode + ') ' + url + ' ' + status + ' ' + txt);
+            }
+            });
+        }
+
+        function testCSS(mode) {
+            log('— CSS mode=' + mode + ' —');
+            Import.CSS('test/demo', {
+                mode: mode,
+                load: function (el) {
+                    log('OK  load   (' + mode + ')  tag=' + el.tagName);
+                },
+                error: function (url, status, txt) {
+                    log('ERR (' + mode + ') ' + url + ' ' + status + ' ' + txt);
+                }
+            });
+        }
+    </script>
 </body>
 </html>
